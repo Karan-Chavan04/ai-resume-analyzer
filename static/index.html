@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Resume Analyzer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- Top Header -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur px-6 py-3.5 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-sm text-white shadow-lg shadow-indigo-500/20">
+        AI
+      </div>
+      <div>
+        <h1 class="text-base font-semibold tracking-tight text-white">AI Resume Analyzer</h1>
+        <p class="text-[11px] text-slate-400">FastAPI • Pydantic • SQLite • Gemini</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 text-xs">
+      <span class="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1.5">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        API Ready
+      </span>
+      <a href="/docs" target="_blank" class="px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+        API Docs ↗
+      </a>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- Left Sidebar: Recent Analyses -->
+    <aside class="w-full lg:w-72 border-b lg:border-b-0 lg:border-r border-slate-800 bg-slate-900/50 flex flex-col">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-slate-200">Recent Analyses</h2>
+        <button id="newBtn" class="text-xs px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition">
+          + New
+        </button>
+      </div>
+      <div id="historyList" class="p-3 space-y-2 overflow-y-auto max-h-60 lg:max-h-[calc(100vh-120px)]">
+        <p class="text-xs text-slate-500 text-center py-6">Loading history...</p>
+      </div>
+    </aside>
+
+    <!-- Center & Right Panel -->
+    <main class="flex-1 grid grid-cols-1 xl:grid-cols-12 gap-6 p-6 overflow-y-auto">
+
+      <!-- Input Form -->
+      <section class="xl:col-span-5 flex flex-col gap-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl">
+          <h2 class="text-sm font-semibold text-white mb-1">Analyze Resume</h2>
+          <p class="text-xs text-slate-400 mb-4">Evaluate your resume text against a target job role.</p>
+
+          <form id="analyzeForm" class="space-y-4">
+            <div>
+              <label for="targetRole" class="block text-xs font-medium text-slate-300 mb-1.5">Target Role</label>
+              <input
+                id="targetRole"
+                type="text"
+                required
+                placeholder="e.g., Python Backend Developer"
+                class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+              />
+            </div>
+<!-- Primary: PDF Upload -->
+            <div class="rounded-lg bg-slate-950/70 border border-slate-800 p-3.5">
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="resumePdf" class="text-xs font-medium text-slate-200">
+                  Upload Resume PDF
+                </label>
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                  Recommended
+                </span>
+              </div>
+              <input
+                id="resumePdf"
+                type="file"
+                accept=".pdf,application/pdf"
+                class="block w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700 cursor-pointer"
+              />
+              <p id="pdfFileName" class="text-[11px] text-emerald-400 mt-1.5 hidden"></p>
+            </div>
+
+            <!-- Divider -->
+            <div class="relative flex items-center py-0.5">
+              <div class="flex-grow border-t border-slate-800"></div>
+              <span class="mx-3 text-[11px] uppercase tracking-wider text-slate-500">or</span>
+              <div class="flex-grow border-t border-slate-800"></div>
+            </div>
+
+            <!-- Fallback: Textarea -->
+            <div>
+              <label for="resumeText" class="block text-xs font-medium text-slate-300 mb-1.5">
+                Paste Resume Text <span class="text-slate-500">(only if no PDF)</span>
+              </label>
+              <textarea
+                id="resumeText"
+                rows="8"
+                placeholder="Paste resume text here only if you are not uploading a PDF..."
+                class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed"
+              ></textarea>
+            </div>
+
+            <div id="errorBox" class="hidden rounded-lg bg-rose-500/10 border border-rose-500/30 p-3 text-xs text-rose-300"></div>
+
+
+            <div class="flex items-center gap-3 pt-1">
+              <button
+                id="submitBtn"
+                type="submit"
+                class="flex-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition"
+              >
+                Analyze Resume
+              </button>
+              <button
+                id="resetBtn"
+                type="button"
+                class="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2.5 text-sm text-slate-300 transition"
+              >
+                Reset
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Results Output -->
+      <section class="xl:col-span-7 space-y-4">
+        <div id="emptyState" class="bg-slate-900/60 border border-dashed border-slate-800 rounded-xl p-12 text-center">
+          <p class="text-sm text-slate-300 font-medium">No analysis selected yet</p>
+          <p class="text-xs text-slate-500 mt-1">Run a new evaluation on the left or pick a past run from Recent Analyses.</p>
+        </div>
+
+        <div id="resultsContainer" class="hidden space-y-4">
+          <!-- Fit Summary -->
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-sm font-semibold text-white">Fit Summary</h3>
+              <span id="resultRoleBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-medium"></span>
+            </div>
+            <p id="fitSummary" class="text-sm text-slate-300 leading-relaxed"></p>
+          </div>
+
+          <!-- Strengths & Weak Areas -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-slate-900 border border-emerald-500/20 rounded-xl p-5">
+              <h3 class="text-sm font-semibold text-emerald-400 mb-3">Evidence-Backed Strengths</h3>
+              <ul id="strengthsList" class="space-y-2 text-sm text-slate-300 list-disc list-inside"></ul>
+            </div>
+
+            <div class="bg-slate-900 border border-amber-500/20 rounded-xl p-5">
+              <h3 class="text-sm font-semibold text-amber-400 mb-3">Weak / Ungrounded Areas</h3>
+              <ul id="weakAreasList" class="space-y-2 text-sm text-slate-300 list-disc list-inside"></ul>
+            </div>
+          </div>
+
+          <!-- Focus Areas -->
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <h3 class="text-sm font-semibold text-indigo-300 mb-3">Focus Areas</h3>
+            <ul id="focusAreasList" class="space-y-2 text-sm text-slate-300 list-disc list-inside"></ul>
+          </div>
+
+          <!-- Improved Bullets -->
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <h3 class="text-sm font-semibold text-white mb-3">Improved Bullets</h3>
+            <div id="bulletsList" class="space-y-3"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const analyzeForm = document.getElementById("analyzeForm");
+    const targetRoleInput = document.getElementById("targetRole");
+    const resumeTextInput = document.getElementById("resumeText");
+    const submitBtn = document.getElementById("submitBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const newBtn = document.getElementById("newBtn");
+    const errorBox = document.getElementById("errorBox");
+    const historyList = document.getElementById("historyList");
+    const emptyState = document.getElementById("emptyState");
+    const resultsContainer = document.getElementById("resultsContainer");
+
+    const resultRoleBadge = document.getElementById("resultRoleBadge");
+    const fitSummary = document.getElementById("fitSummary");
+    const strengthsList = document.getElementById("strengthsList");
+    const weakAreasList = document.getElementById("weakAreasList");
+    const focusAreasList = document.getElementById("focusAreasList");
+    const bulletsList = document.getElementById("bulletsList");
+    const pdfInput = document.getElementById("resumePdf");
+    const pdfFileName = document.getElementById("pdfFileName");
+
+    pdfInput.addEventListener("change", () => {
+  const file = pdfInput.files[0];
+  if (file) {
+    pdfFileName.textContent = `Selected: ${file.name}`;
+    pdfFileName.classList.remove("hidden");
+    resumeTextInput.value = "";
+    resumeTextInput.disabled = true;
+    resumeTextInput.classList.add("opacity-50", "cursor-not-allowed");
+  } else {
+    pdfFileName.classList.add("hidden");
+    resumeTextInput.disabled = false;
+    resumeTextInput.classList.remove("opacity-50", "cursor-not-allowed");
+  }
+});
+
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.classList.remove("hidden");
+    }
+
+    function clearError() {
+      errorBox.classList.add("hidden");
+      errorBox.textContent = "";
+    }
+
+    function fillList(el, items) {
+      el.innerHTML = "";
+      if (!items || items.length === 0) {
+        const li = document.createElement("li");
+        li.className = "text-slate-500 list-none";
+        li.textContent = "None listed.";
+        el.appendChild(li);
+        return;
+      }
+      items.forEach(item => {
+        const li = document.createElement("li");
+        li.textContent = item;
+        el.appendChild(li);
+      });
+    }
+
+    function renderAnalysis(data, fallbackRole = "") {
+      emptyState.classList.add("hidden");
+      resultsContainer.classList.remove("hidden");
+
+      const role = data.target_role || fallbackRole || "Target Role";
+      resultRoleBadge.textContent = role;
+      fitSummary.textContent = data.fit_summary || "No summary returned.";
+
+      fillList(strengthsList, data.evidence_backed_strengths);
+      // Supports either spelling depending on your Pydantic schema
+      const weakAreas = data.ungrounded_or_weak_areas || data.unground_or_weak_areas || [];
+      fillList(weakAreasList, weakAreas);
+      fillList(focusAreasList, data.focus_areas);
+
+      bulletsList.innerHTML = "";
+      const bullets = data.improved_bullets || [];
+      if (bullets.length === 0) {
+        bulletsList.innerHTML = `<p class="text-xs text-slate-500">No bullet rewrites returned.</p>`;
+      } else {
+        bullets.forEach(b => {
+          const card = document.createElement("div");
+          card.className = "rounded-lg bg-slate-950 border border-slate-800 p-4 space-y-2 text-sm";
+
+          const orig = document.createElement("div");
+          orig.innerHTML = `<span class="text-xs uppercase tracking-wider text-slate-500 font-semibold block mb-0.5">Original</span>`;
+          const origP = document.createElement("p");
+          origP.className = "text-slate-400";
+          origP.textContent = b.original || "";
+          orig.appendChild(origP);
+
+          const rew = document.createElement("div");
+          rew.innerHTML = `<span class="text-xs uppercase tracking-wider text-indigo-400 font-semibold block mb-0.5">Rewritten</span>`;
+          const rewP = document.createElement("p");
+          rewP.className = "text-slate-100";
+          rewP.textContent = b.rewritten || "";
+          rew.appendChild(rewP);
+
+          const reason = document.createElement("div");
+          reason.innerHTML = `<span class="text-xs uppercase tracking-wider text-emerald-400/80 font-semibold block mb-0.5">Reason</span>`;
+          const reasonP = document.createElement("p");
+          reasonP.className = "text-xs text-slate-400";
+          reasonP.textContent = b.reason || "";
+          reason.appendChild(reasonP);
+
+          card.append(orig, rew, reason);
+          bulletsList.appendChild(card);
+        });
+      }
+    }
+
+    async function loadHistory() {
+      try {
+        const res = await fetch("/analyses");
+        if (!res.ok) throw new Error("Failed to load history");
+        const items = await res.json();
+
+        historyList.innerHTML = "";
+        if (!items || items.length === 0) {
+          historyList.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">No saved analyses yet.</p>`;
+          return;
+        }
+
+        items.forEach(item => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "w-full text-left p-3 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800/80 transition";
+
+          const title = document.createElement("div");
+          title.className = "text-sm font-medium text-slate-200 truncate";
+          title.textContent = item.target_role || `Analysis #${item.id}`;
+
+          const meta = document.createElement("div");
+          meta.className = "text-[11px] text-slate-500 mt-0.5";
+          meta.textContent = item.created_at ? new Date(item.created_at).toLocaleString() : `ID #${item.id}`;
+
+          btn.append(title, meta);
+          btn.addEventListener("click", () => loadAnalysisById(item.id, item.target_role));
+          historyList.appendChild(btn);
+        });
+      } catch (err) {
+        historyList.innerHTML = `<p class="text-xs text-rose-400 text-center py-6">Could not load history.</p>`;
+      }
+    }
+
+    async function loadAnalysisById(id, role) {
+  clearError();
+  try {
+    const res = await fetch(`/analyses/${id}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `Error ${res.status}`);
+
+    console.log("Loaded analysis from /analyses/" + id, data);
+
+    // Handle stringified JSON columns from SQLite (if any)
+    let raw = data;
+    if (typeof data.analysis_json === "string") raw = JSON.parse(data.analysis_json);
+    else if (typeof data.result_json === "string") raw = JSON.parse(data.result_json);
+    else if (typeof data.response === "string") raw = JSON.parse(data.response);
+
+    // Handle nested object wrappers (if any)
+    const payload = raw.analysis || raw.result || raw.data || raw;
+
+    renderAnalysis(
+      { target_role: data.target_role || raw.target_role || role, ...payload },
+      role
+    );
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+    analyzeForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearError();
+
+      const target_role = targetRoleInput.value.trim();
+      const file = pdfInput.files[0];
+      const resume_text = resumeTextInput.value.trim();
+
+      if (!target_role || (!file && !resume_text)) {
+    showError("Enter a target role and either upload a PDF or paste resume text.");
+    return;
+  }
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = file ? "Extracting & Analyzing..." : "Analyzing...";
+
+  try {
+    let res;
+    if (file) {
+      const formData = new FormData();
+      formData.append("target_role", target_role);
+      formData.append("file", file);
+      res = await fetch("/analyze-pdf", { method: "POST", body: formData });
+    } else {
+      res = await fetch("/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target_role, resume_text }),
+      });
+    }
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `Server returned ${res.status}`);
+
+    renderAnalysis(data, target_role);
+    await loadHistory();
+  } catch (err) {
+    showError(err.message || "Something went wrong while analyzing.");
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Analyze Resume";
+  }
+});
+
+    function resetForm() {
+  analyzeForm.reset();
+  pdfInput.value = "";
+  pdfFileName.classList.add("hidden");
+  resumeTextInput.disabled = false;
+  resumeTextInput.classList.remove("opacity-50", "cursor-not-allowed");
+  clearError();
+}
+
+    resetBtn.addEventListener("click", resetForm);
+    newBtn.addEventListener("click", () => {
+      resetForm();
+      emptyState.classList.remove("hidden");
+      resultsContainer.classList.add("hidden");
+    });
+
+    loadHistory();
+  </script>
+</body>
+</html>

@@ -2,15 +2,26 @@ import os
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types, errors
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, File, Form, UploadFile
 from pydantic import BaseModel
 from db import init_db,save_analysis,list_analysis,get_analysis
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+import io
+from pypdf import PdfReader
+
 
 
 load_dotenv()
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
 app=FastAPI(title="AI Resume Analyzer API")
+
+app.mount("/static", StaticFiles(directory="static"),name="static")
+
+@app.get("/")
+def read_index():
+    return FileResponse("static/index.html")
 
 init_db()
 
@@ -75,6 +86,46 @@ def analyze(req: ResumeRequest):
         response_json=result.model_dump_json(),
         )
     return result
+
+MAX_PDF_BYTES = 5 * 1024 * 1024
+
+def extract_pdf_text(file_bytes: bytes) -> str:
+    reader = PdfReader(io.BytesIO(file_bytes))
+    pages = [page.extract_text() or "" for page in reader.pages]
+    return "\n".join(pages).strip()
+
+@app.post("/analyze-pdf", response_model=ResumeResponse)
+async def analyze_pdf(
+    target_role: str = Form(...),
+    job_description: str | None = Form(default=None),
+    file: UploadFile = File(...),
+):
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Please upload a valid .pdf file.")
+
+    content = await file.read()
+    if len(content) > MAX_PDF_BYTES:
+        raise HTTPException(status_code=400, detail="PDF file must be 5 MB or smaller.")
+
+    try:
+        resume_text = extract_pdf_text(content)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read text from this PDF: {exc}") from exc
+
+    if not resume_text:
+        raise HTTPException(
+            status_code=400,
+            detail="No extractable text found in PDF. If it is a scanned image, paste the resume text instead.",
+        )
+
+    return analyze(
+        ResumeRequest(
+            resume_text=resume_text,
+            target_role=target_role,
+            job_description=job_description,
+        )
+    )
+
 
 @app.get("/analyses")
 def get_recent_analyses(limit: int=20):
